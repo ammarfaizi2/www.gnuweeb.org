@@ -28,7 +28,7 @@
 {/if}
 
 <!-- CONTENT PROFILE | CENTER -->
-<section class="flex flex-col space-y-3 md:px-3">
+<section class="flex min-w-0 flex-col space-y-3 md:px-3">
 
   <!-- PROFILE SECTION -->
   <div class="border border-neutral-800 rounded-b-xl overflow-hidden w-full md:max-w-lg lg:max-w-3xl">

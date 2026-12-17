@@ -1,182 +1,149 @@
 <script lang="ts">
-  import { STORAGE_URL } from "$lib";
-  import { cleanMessageText, getFixedRandomColor, setupUserName } from "$lib";
-  import { dateFormat, getRepliedMessage } from "$lib/functions";
-  import type { RecentMessagesReturnType } from "$types";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { getRecentMessages, fileURL, serviceText, type Message } from "$lib/chat";
+  import { CHAT_URL } from "$lib/constants";
+  import { dateFormat, getFixedRandomColor } from "$lib";
+  import ChatMedia from "./ChatMedia.svelte";
 
-  export let data: RecentMessagesReturnType[];
+  export let data: Message[] | null;
   export let innerWidth: number;
 
   let chatRootEl: HTMLDivElement;
-  let err: any;
+  let messages = data ?? [];
+  let failed = data === null;
 
-  const gotoReply = (msgId: number) => {
-    const targetReply = document.getElementById(msgId.toString());
-    const highlightReply = document.getElementById(`${msgId}-highlight`);
-
-    targetReply?.scrollIntoView({
+  function gotoReply(id: number, event: MouseEvent) {
+    const target = document.getElementById(`message-${id}`);
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({
       behavior: innerWidth >= 1280 ? "smooth" : "instant",
-      block: "end",
-      inline: "nearest"
+      block: "nearest"
     });
-
-    highlightReply?.classList.add(
-      "!bg-neutral-700", "!scale-105"
-    );
-
-    setTimeout(() => {
-      highlightReply?.classList.remove(
-        "!bg-neutral-700", "!scale-105"
-      );
-    }, 2000);
+    target.animate([{ backgroundColor: "#404040" }, { backgroundColor: "transparent" }],
+      { duration: 2000 });
   }
 
   onMount(() => {
-    chatRootEl.lastElementChild?.scrollIntoView({
-      behavior: "smooth", block: "nearest", inline: "end"
-    });
-    window.scrollTo(0, 0);
-  })
+    chatRootEl.scrollTop = chatRootEl.scrollHeight;
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      const latest = await getRecentMessages();
+      if (!active) return;
+      failed = latest === null;
+      if (!latest) return;
+      const { scrollHeight, scrollTop, clientHeight } = chatRootEl;
+      messages = latest;
+      await tick();
+      if (active && scrollHeight - scrollTop - clientHeight < 24) {
+        chatRootEl.scrollTop = chatRootEl.scrollHeight;
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  });
 </script>
 
-
-<div
-  class="border border-neutral-800 rounded-xl overflow-hidden
-        w-full md:max-w-lg lg:max-w-3xl xl:w-[20rem]"
->
-
-  <div class="flex px-5 py-2 border-b border-neutral-800 justify-between items-center">
-    <h1 class="text-lg font-bold text-center w-full">Recent Group Messages</h1>
+<div class="border border-neutral-800 rounded-xl overflow-hidden
+            w-full md:max-w-lg lg:max-w-3xl xl:w-[20rem]">
+  <div class="px-5 py-2 border-b border-neutral-800 text-center">
+    <h1 class="text-lg font-bold">Recent Group Messages</h1>
+    <a href={CHAT_URL} target="_blank" rel="noreferrer" class="text-xs text-sky-400 hover:underline">
+      {failed && messages.length ? "Showing saved messages - " : ""}Open live chat
+    </a>
   </div>
 
-  <div
-    bind:this={chatRootEl}
-    class="px-3 py-2 space-y-1 text-sm max-h-[500px] overflow-y-auto"
-  >
-
-    {#if data.length === 0}
-      <div class="text-red-500 italic text-center p-3">
-        Cannot Connect to the API.<br>API Connection failure.
-      </div>
-
-    {:else}
-      {#each data as msg}
-
-          <div
-            id={msg.message_id.toString()}
-            class="chat chat-start w-full"
-          >
-
-            <div class="chat-image avatar">
-              <div class="w-10 rounded-full">
-                <img
-                  src={STORAGE_URL + msg.user_photo}
-                  alt=""
-                  draggable="false"
-                >
-              </div>
-            </div>
-
-            <div
-              id={msg.message_id.toString() + "-highlight"}
-              class="chat-bubble transition before:transition duration-500
-                    before:duration-500 ease-in-out before:ease-in-out
-                    delay-200 before:delay-200"
-            >
-
-              <div
-                class="chat-header font-semibold pb-1 line-clamp-1
-                      {getFixedRandomColor(msg.first_name)[0]}"
-              >
-                {setupUserName(msg.first_name, msg.last_name).join("")}
-              </div>
-
-              {#if msg.reply_to_message_id !== null}
-                {#each getRepliedMessage(msg, data) as rpl}
-
-                  <button
-                    on:click={() => gotoReply(msg.reply_to_message_id || 0)}
-                    class="flex flex-col w-full !my-2 py-1 pl-2 border-l-2
-                          text-start text-sm text-neutral-300 text-opacity-80
-                          hover:bg-neutral-800 rounded-r-md rounded-l-sm
-                          {getFixedRandomColor(rpl.first_name)[1]}"
-                  >
-                    <span class="line-clamp-1 font-semibold not-italic select-none
-                                {getFixedRandomColor(rpl.first_name)[0]}"
-                    >
-                      {setupUserName(rpl.first_name, rpl.last_name).join("")}
-                    </span>
-                    <span class="line-clamp-1 max-w-[200px] xl:max-w-[150px] max-h-min text-start">
-                      {cleanMessageText(rpl.text !== null ? rpl.text : "Photo")}
-                    </span>
-                  </button>
-
-                {/each}
-              {/if}
-
-              {#if msg.message_type === "text"}
-                <div
-                  class="text-neutral-300 max-w-[200px] xl:max-w-[150px] max-h-min
-                        line-clamp-2"
-                >
-                  {cleanMessageText(msg.text !== null ? msg.text : "")}
-                </div>
-
-              {:else if msg.message_type === "photo"}
-                <div>
-                  <div class="relative">
-                    <img
-                      src={STORAGE_URL + msg.file}
-                      alt=""
-                      width="250"
-                      class="rounded-md mt-1 relative"
-                    >
-                    <a
-                      href={STORAGE_URL + msg.file}
-                      target="_blank"
-                      draggable="false"
-                      class="absolute top-0 flex items-center justify-center
-                            w-full h-full rounded-md hover:bg-neutral-900
-                            uppercase hover:bg-opacity-60 transition duration-200
-                            ease-in-out font-bold text-xl text-white opacity-0
-                            hover:opacity-100 select-none"
-                    >
-                      See
-                    </a>
-                  </div>
-
-                  {#if msg.text !== null}
-                    <div class="text-neutral-300 line-clamp-2 max-w-[200px] xl:max-w-[150px] mt-2">
-                      {cleanMessageText(msg.text)}
-                    </div>
-
-                  {/if}
-                </div>
-
-              {/if}
-
-              <div class="flex items-center justify-between pt-2 space-x-3">
-                <a
-                  href="https://t.me/gnuweeb/{msg.message_id}"
-                  draggable="false"
-                  target="_blank"
-                  class="text-xs text-sky-400 opacity-70 font-semibold select-none"
-                >
-                  Read more
-                </a>
-                <div class="flex justify-end space-x-1 text-xs opacity-70">
-                  <time datetime={msg.date}>{dateFormat(msg.date)}</time>
-                </div>
-              </div>
-
-            </div>
-
+  <div bind:this={chatRootEl} class="px-3 py-2 space-y-1 text-sm max-h-[500px] overflow-y-auto">
+    {#each messages as msg (msg.message_id)}
+      {@const name = msg.sender?.name || msg.sender_chat?.title || ""}
+      {@const photo = fileURL(msg.sender?.photo ?? msg.sender_chat?.photo)}
+      {@const reply = msg.reply_to}
+      {@const preview = msg.link_preview}
+      <div id="message-{msg.message_id}" class="[overflow-wrap:anywhere] rounded-lg">
+        {#if msg.service || msg.content_type === "service"}
+          <div class="text-center text-xs text-neutral-400 py-2">
+            <a href="https://t.me/gnuweeb/{msg.message_id}" target="_blank" rel="noreferrer">
+              {name} {serviceText(msg)}
+            </a>
+            {#if msg.media}
+              <div class="w-24 mx-auto mt-1"><ChatMedia media={msg.media} type="photo"/></div>
+            {/if}
           </div>
+        {:else}
+          <div class="chat chat-start w-full">
+            <div class="chat-image avatar">
+              <div class="w-10 rounded-full bg-neutral-800 text-center leading-10">
+                {#if photo}
+                  <img src={photo} alt="" loading="lazy" width="40" height="40">
+                {:else}
+                  {Array.from(name)[0] || "?"}
+                {/if}
+              </div>
+            </div>
 
-      {/each}
-    {/if}
-
+            <div class="chat-bubble space-y-1 text-neutral-300">
+              <div class="chat-header font-semibold truncate {getFixedRandomColor(name)[0]}">
+                {name || "Unknown sender"}
+              </div>
+              {#if msg.forward}
+                <div class="text-xs text-neutral-400">Forwarded from {msg.forward}</div>
+              {/if}
+              {#if reply}
+                <a href="https://t.me/gnuweeb/{reply.message_id}" target="_blank" rel="noreferrer"
+                  on:click={(event) => gotoReply(reply.message_id, event)}
+                  class="block border-l-2 border-sky-400 pl-2 hover:bg-neutral-800">
+                  <span class="block truncate text-sky-400">{reply.sender_name || "Reply"}</span>
+                  <span class="block truncate">{reply.deleted ? "Deleted message" : reply.snippet || "View message"}</span>
+                </a>
+              {/if}
+              {#if msg.media}
+                <ChatMedia media={msg.media} type={msg.content_type}/>
+              {/if}
+              {#each msg.album ?? [] as media}
+                <ChatMedia {media} type={msg.content_type}/>
+              {/each}
+              {#if msg.text}
+                <div class="whitespace-pre-wrap line-clamp-5">{msg.text}</div>
+              {:else if !msg.media && !preview}
+                <div class="italic">{msg.content_type.replaceAll("_", " ")}</div>
+              {/if}
+              {#if preview && /^https?:\/\//i.test(preview.url)}
+                <a href={preview.url} target="_blank" rel="noreferrer"
+                  class="block bg-neutral-800 border-l-2 border-sky-500 rounded p-2 text-xs hover:bg-neutral-700">
+                  {#if fileURL(preview.media?.thumb)}
+                    <img src={fileURL(preview.media?.thumb)} loading="lazy" alt="" class="rounded mb-1 max-h-32">
+                  {/if}
+                  {#if preview.site}<span class="text-sky-400">{preview.site}</span>{/if}
+                  <strong class="line-clamp-2">{preview.title || preview.url}</strong>
+                  {#if preview.desc}<span class="line-clamp-3">{preview.desc}</span>{/if}
+                </a>
+              {/if}
+              {#each msg.reactions ?? [] as reaction}
+                <span class="inline-block px-2 bg-neutral-800 rounded-full text-xs">
+                  {reaction.emoji} {reaction.count}
+                </span>
+              {/each}
+              <div class="flex flex-wrap justify-between gap-2 pt-1 text-xs">
+                <a href="https://t.me/gnuweeb/{msg.message_id}" target="_blank" rel="noreferrer"
+                  class="text-sky-400 font-semibold">Read more</a>
+                <time datetime={msg.date} class="text-neutral-400">
+                  {msg.edited_at ? "edited " : ""}{dateFormat(msg.date)}
+                </time>
+              </div>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="italic text-center p-3">
+        {failed ? "Unable to load messages." : "No recent messages."}
+      </div>
+    {/each}
   </div>
 
   <a href="https://t.me/gnuweeb" draggable="false" target="_blank">
@@ -200,7 +167,7 @@
   }
 
   .chat-start {
-    @apply place-items-start grid-cols-[auto,1fr];
+    @apply place-items-start grid-cols-[auto,minmax(0,1fr)];
   }
 
   .chat-image {
@@ -217,7 +184,7 @@
 
   .chat-bubble {
     @apply relative block w-fit px-4 py-2 max-w-[90%] rounded-2xl
-    min-h-[2.75rem] min-w-[2.75rem] bg-neutral-900 text-neutral-500;
+    min-h-[2.75rem] min-w-[2.75rem] bg-neutral-900;
   }
 
   .chat-bubble::before {

@@ -1,5 +1,4 @@
-import type { GitHubOrgsAPIResponseType, RecentMessagesReturnType } from "$types";
-import { API_URL } from "./constants";
+import type { GitHubOrgsAPIResponseType } from "$types";
 
 
 export const getOrgMembers = async (): Promise<GitHubOrgsAPIResponseType[]> => {
@@ -20,33 +19,6 @@ export const getOrgMembers = async (): Promise<GitHubOrgsAPIResponseType[]> => {
   return data;
 }
 
-export const getRecentMessages = async (): Promise<RecentMessagesReturnType[] | []> => {
-  try {
-    const response = await fetch(API_URL + "/zxc.php?action=get_messages&chat_id=-1001483770714&limit=50");
-    const { data } = (await response.json()).result;
-
-    const transformedData = data.map((item: any) => {
-      return {
-        user_id: item[0],
-        username: item[1],
-        first_name: item[2],
-        last_name: item[3],
-        user_photo: item[4],
-        message_id: item[5],
-        reply_to_message_id: item[6],
-        message_type: item[7],
-        text: item[8],
-        text_entities: item[9] ? JSON.parse(item[9]) : null,
-        file: item[10],
-        date: item[11]
-      };
-    });
-
-    return transformedData.reverse();
-  } catch {
-    return [];
-  }
-}
 
 const hashCode = (name: string) => {
   var hash = 0;
@@ -79,28 +51,6 @@ export const getFixedRandomColor = (name: string) => {
   };
   const colorNames = Object.keys(colorData);
   return colorData[colorNames[hashCode(name) % colorNames.length]].split(" ");
-}
-
-export const cleanMessageText = (text: string) => {
-  return text.replaceAll(/\n/g, " ");
-}
-
-export const setupUserName = (first: string, last: string | null) => {
-  const firstName = first.trimEnd();
-  let lastName = "";
-  if(last !== null) {
-    lastName = " " + last.trimEnd();
-  }
-  return [ firstName, lastName ];
-}
-
-export const getRepliedMessage = (
-  current: RecentMessagesReturnType,
-  messages: RecentMessagesReturnType[]
-): RecentMessagesReturnType[] => {
-  return messages.filter(msg => {
-    return msg.message_id === current.reply_to_message_id
-  });
 }
 
 export const dateFormat = (date: string, amPm: boolean = false): string => {

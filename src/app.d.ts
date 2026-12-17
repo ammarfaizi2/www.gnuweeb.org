@@ -30,19 +30,4 @@ interface GitHubOrgsAPIResponseType {
   site_admin: boolean
 }
 
-interface RecentMessagesReturnType {
-  user_id: number
-  username: string | null
-  first_name: string
-  last_name: string | null
-  user_photo: string | null
-  message_id: number
-  reply_to_message_id: number | null
-  message_type: string
-  text: string | null
-  text_entities: string | null
-  file: string | null
-  date: string
-}
-
-export { GitHubOrgsAPIResponseType, RecentMessagesReturnType };
+export type { GitHubOrgsAPIResponseType };
